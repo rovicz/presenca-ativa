@@ -7,6 +7,7 @@ import { ended, metrics, reconcile, type Subject } from "./domain";
 import { Modal } from "./modal";
 import { ReportsView } from "./reports-view";
 import { SemesterForm } from "./semester-form";
+import { SubjectCard } from "./subject-card";
 import { SubjectForm } from "./subject-form";
 import { useWorkspace } from "./use-workspace";
 import "./attendance.css";
@@ -33,22 +34,6 @@ const navigation = [
 ] as const;
 
 type PageName = (typeof navigation)[number]["name"];
-
-function riskTone(risk: string) {
-  if (risk === "Em dia") return "success";
-  if (risk === "Atenção") return "warning";
-  return "danger";
-}
-
-function estimateRemainingClasses(subject: Subject, remainingHours: number) {
-  if (remainingHours <= 0 || subject.slots.length === 0) return null;
-  const firstHours = subject.slots[0].hours;
-  const uniform = subject.slots.every((slot) => slot.hours === firstHours);
-  if (!uniform || firstHours <= 0) return null;
-  const count = Math.floor(remainingHours / firstHours);
-  if (count <= 0) return null;
-  return count === 1 ? "~1 aula" : `~${count} aulas`;
-}
 
 export function AttendanceApp() {
   const { data, mode, error, dirty, save } = useWorkspace();
@@ -401,8 +386,8 @@ export function AttendanceApp() {
                 )}
 
                 {data.subjects.length > 0 && (
-                  <section className="kpi-grid" aria-label="Resumo geral">
-                    <div className="kpi-card">
+                  <section className="kpi-strip" aria-label="Resumo geral">
+                    <div className="kpi-strip-cell">
                       <span className="kpi-label">Frequência média</span>
                       <strong className="kpi-value">
                         {dashboardKpis.avgFrequency === null
@@ -411,14 +396,14 @@ export function AttendanceApp() {
                       </strong>
                       <span className="kpi-sub">entre aulas registradas</span>
                     </div>
-                    <div className="kpi-card">
+                    <div className="kpi-strip-cell">
                       <span className="kpi-label">Disciplinas</span>
                       <strong className="kpi-value">
                         {data.subjects.length}
                       </strong>
                       <span className="kpi-sub">ativas no semestre</span>
                     </div>
-                    <div className="kpi-card">
+                    <div className="kpi-strip-cell">
                       <span className="kpi-label">Em atenção / risco</span>
                       <strong
                         className={`kpi-value ${dashboardKpis.atRisk > 0 ? "kpi-value--danger" : "kpi-value--success"}`}
@@ -431,7 +416,7 @@ export function AttendanceApp() {
                           : "exigem cuidado"}
                       </span>
                     </div>
-                    <div className="kpi-card">
+                    <div className="kpi-strip-cell">
                       <span className="kpi-label">Aulas pendentes</span>
                       <strong
                         className={`kpi-value ${pendingCount > 0 ? "kpi-value--warning" : ""}`}
@@ -472,111 +457,21 @@ export function AttendanceApp() {
                   </div>
                 ) : (
                   <div className="cards-grid">
-                    {subjectSummaries.map(({ subject, summary }) => {
-                      const tone = riskTone(summary.risk);
-                      const usedPercent =
-                        subject.limit > 0
-                          ? Math.min(
-                              100,
-                              (summary.absent / subject.limit) * 100,
-                            )
-                          : summary.absent > 0
-                            ? 100
-                            : 0;
-                      const estClasses = estimateRemainingClasses(
-                        subject,
-                        summary.remaining,
-                      );
-
-                      const marginText =
-                        summary.remaining < 0
-                          ? `Ultrapassado em ${Math.abs(summary.remaining)}h`
-                          : summary.remaining === 0
-                            ? "Margem esgotada"
-                            : `Restam ${summary.remaining}h${estClasses ? ` (${estClasses})` : ""}`;
-
-                      return (
-                        <article
-                          className="subject-card"
-                          key={subject.id}
-                          style={{ borderTopColor: subject.color }}
-                        >
-                          <div className="subject-card-head">
-                            <div className="subject-card-title">
-                              <h2>{subject.name}</h2>
-                              <span className="subject-card-meta tabular-nums">
-                                {subject.total}h totais ·{" "}
-                                {subject.slots.length === 1
-                                  ? "1 horário/sem"
-                                  : `${subject.slots.length} horários/sem`}
-                              </span>
-                            </div>
-                            <span className={`badge badge-${tone}`}>
-                              {summary.risk}
-                            </span>
-                          </div>
-
-                          <div className="subject-hero">
-                            <div className="subject-freq">
-                              <span className="subject-freq-value">
-                                {summary.frequency === null
-                                  ? "—"
-                                  : `${Math.round(summary.frequency)}%`}
-                              </span>
-                              <span className="subject-freq-label">
-                                frequência
-                              </span>
-                            </div>
-                            <span
-                              className={`subject-margin ${tone !== "success" ? `subject-margin--${tone}` : ""}`}
-                            >
-                              {marginText}
-                            </span>
-                          </div>
-
-                          <div className="progress-block">
-                            <div
-                              className="progress-track"
-                              role="progressbar"
-                              aria-label={`Faltas utilizadas em ${subject.name}`}
-                              aria-valuenow={Math.round(usedPercent)}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                            >
-                              <div
-                                className={`progress-fill progress-fill--${tone}`}
-                                style={{ width: `${usedPercent}%` }}
-                              />
-                            </div>
-                            <div className="progress-caption">
-                              <span>
-                                Faltas: {summary.absent}h de {subject.limit}h
-                              </span>
-                              <span>{Math.round(usedPercent)}% do limite</span>
-                            </div>
-                          </div>
-
-                          <div className="subject-card-footer">
-                            <button
-                              type="button"
-                              className="btn-ghost btn-sm"
-                              onClick={() =>
-                                openAgendaFiltered({ subjectId: subject.id })
-                              }
-                            >
-                              Ver aulas
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              onClick={() => setEditing(subject)}
-                            >
-                              Editar
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                    {data.subjects.map((subject) => (
+                      <SubjectCard
+                        key={subject.id}
+                        subject={subject}
+                        sessions={data.sessions}
+                        threshold={data.threshold}
+                        onOpenAgenda={(subjectId) =>
+                          openAgendaFiltered({ subjectId })
+                        }
+                        onOpenPending={(subjectId) =>
+                          openAgendaFiltered({ subjectId, onlyPending: true })
+                        }
+                        onEdit={(subj) => setEditing(subj)}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
