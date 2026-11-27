@@ -1,4 +1,37 @@
-import {auth,configured} from '@/lib/auth';import {prisma} from '@/lib/db';import {z} from 'zod';
-const slot=z.object({id:z.string(),day:z.number().int().min(0).max(6),start:z.string(),end:z.string(),hours:z.number().int().positive(),room:z.string()});const status=z.enum(['PRESENT','ABSENT','CERTIFICATE']);const schema=z.object({semester:z.object({name:z.string(),start:z.string(),end:z.string()}),subjects:z.array(z.object({id:z.string(),name:z.string(),total:z.number().int().positive(),limit:z.number().int().nonnegative(),certificateCounts:z.boolean(),color:z.string(),slots:z.array(slot)})),sessions:z.array(z.object({id:z.string(),subjectId:z.string(),date:z.string(),start:z.string(),end:z.string(),hours:z.number().int().positive(),room:z.string(),cancelled:z.boolean().optional(),status:status.optional(),history:z.array(status).optional()})),threshold:z.number().min(0).max(100),reminders:z.boolean()});
-export async function GET(){if(!configured())return Response.json({error:'Modo local'}, {status:401});const {data:{user}}=await (await auth()).auth.getUser();if(!user)return Response.json({}, {status:401});return Response.json((await prisma.workspace.findUnique({where:{userId:user.id}}))?.data??null)}
-export async function PUT(req:Request){if(!configured())return Response.json({error:'Modo local'}, {status:401});const {data:{user}}=await (await auth()).auth.getUser();if(!user)return Response.json({}, {status:401});const parsed=schema.safeParse(await req.json());if(!parsed.succe¶»§q«^
+import { auth, configured } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { workspaceSchema } from "@/features/attendance/schema";
+
+async function currentUser() {
+  if (!configured()) return null;
+  const { data } = await (await auth()).auth.getUser();
+  return data.user;
+}
+
+export async function GET() {
+  const user = await currentUser();
+  if (!user) return Response.json({}, { status: 401 });
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { userId: user.id },
+  });
+  return Response.json(workspace?.data ?? null);
+}
+
+export async function PUT(request: Request) {
+  const user = await currentUser();
+  if (!user) return Response.json({}, { status: 401 });
+
+  const parsed = workspaceSchema.safeParse(
+    await request.json().catch(() => null),
+  );
+  if (!parsed.success)
+    return Response.json({ error: "Dados invÃ¡lidos" }, { status: 400 });
+
+  await prisma.workspace.upsert({
+    where: { userId: user.id },
+    create: { userId: user.id, data: parsed.data },
+    update: { data: parsed.data },
+  });
+  return Response.json({ ok: true });
+}
