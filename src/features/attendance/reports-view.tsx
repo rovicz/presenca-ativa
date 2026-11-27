@@ -15,7 +15,7 @@ import {
   FilterX,
   TrendingUp,
 } from "lucide-react";
-import { ended, type Data, type Session } from "./domain";
+import { ended, type Data } from "./domain";
 import {
   buildSessionsCsv,
   buildSubjectSummaryCsv,
@@ -35,8 +35,8 @@ import {
   AttendanceTimelineChart,
   SubjectComparisonChart,
 } from "./reports-charts";
+import { ReportsHistory, type HistoryFilter } from "./reports-history";
 
-type HistoryFilter = "" | "PRESENT" | "ABSENT" | "CERTIFICATE" | "pending";
 type SortField = "risk" | "name" | "frequency" | "absent";
 type SortDir = "asc" | "desc";
 
@@ -48,59 +48,10 @@ const periodPresets: { value: PeriodPreset; label: string }[] = [
   { value: "custom", label: "Personalizado" },
 ];
 
-const historyChips: { value: HistoryFilter; label: string }[] = [
-  { value: "", label: "Todas" },
-  { value: "PRESENT", label: "Presença" },
-  { value: "ABSENT", label: "Falta" },
-  { value: "CERTIFICATE", label: "Atestado" },
-  { value: "pending", label: "Pendentes" },
-];
-
-const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const monthShort = [
-  "jan",
-  "fev",
-  "mar",
-  "abr",
-  "mai",
-  "jun",
-  "jul",
-  "ago",
-  "set",
-  "out",
-  "nov",
-  "dez",
-];
-
 function riskTone(risk: RiskLevel) {
   if (risk === "Em dia") return "success";
   if (risk === "Atenção") return "warning";
   return "danger";
-}
-
-function formatShortDate(dateStr: string) {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const parsed = new Date(year, month - 1, day, 12, 0, 0);
-  return `${weekdayShort[parsed.getDay()]}, ${String(day).padStart(2, "0")} ${monthShort[month - 1]}`;
-}
-
-function sessionStatusBadge(session: Session) {
-  if (session.cancelled) {
-    return { label: "Cancelada", className: "badge badge-neutral" };
-  }
-  if (session.status === "PRESENT") {
-    return { label: "Presença", className: "badge badge-success" };
-  }
-  if (session.status === "ABSENT") {
-    return { label: "Falta", className: "badge badge-danger" };
-  }
-  if (session.status === "CERTIFICATE") {
-    return { label: "Atestado", className: "badge badge-info" };
-  }
-  if (!ended(session)) {
-    return { label: "Agendada", className: "badge badge-neutral" };
-  }
-  return { label: "Pendente", className: "badge badge-warning" };
 }
 
 function downloadCsv(filename: string, csvContent: string) {
@@ -113,9 +64,6 @@ function downloadCsv(filename: string, csvContent: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-const INITIAL_HISTORY_LIMIT = 15;
-const HISTORY_STEP = 20;
 
 export function ReportsView({
   data,
@@ -137,7 +85,6 @@ export function ReportsView({
   // Local history-only filters (never distort KPIs or charts)
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("");
   const [includeUpcoming, setIncludeUpcoming] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(INITIAL_HISTORY_LIMIT);
 
   // Table sort state
   const [sortField, setSortField] = useState<SortField>("risk");
@@ -235,16 +182,21 @@ export function ReportsView({
     [scopedEndedSessions, subjectsMap, granularity],
   );
 
-  // Detailed history sessions (respecting global scope + local status filter + upcoming toggle)
-  const historySessions = useMemo(() => {
-    const base = filterReportSessions(data.sessions, {
-      subjectId,
-      from,
-      to,
-      includeUpcoming,
-    });
+  // Base history sessions in global scope (respecting upcoming toggle)
+  const historyBaseSessions = useMemo(
+    () =>
+      filterReportSessions(data.sessions, {
+        subjectId,
+        from,
+        to,
+        includeUpcoming,
+      }),
+    [data.sessions, subjectId, from, to, includeUpcoming],
+  );
 
-    const filtered = base.filter((session) => {
+  // Filtered history sessions (most recent first)
+  const historySessions = useMemo(() => {
+    const filtered = historyBaseSessions.filter((session) => {
       if (!historyFilter) return true;
       if (historyFilter === "pending") {
         return !session.status && !session.cancelled && ended(session);
@@ -252,14 +204,8 @@ export function ReportsView({
       return session.status === historyFilter;
     });
 
-    // Most recent first for easy inspection
-    return filtered.reverse();
-  }, [data.sessions, subjectId, from, to, includeUpcoming, historyFilter]);
-
-  const displayedHistory = useMemo(
-    () => historySessions.slice(0, visibleCount),
-    [historySessions, visibleCount],
-  );
+    return [...filtered].reverse();
+  }, [historyBaseSessions, historyFilter]);
 
   const hasDateFilter = Boolean(from || to);
   const hasGlobalFilter = Boolean(subjectId || hasDateFilter);
@@ -269,7 +215,6 @@ export function ReportsView({
 
   function selectPreset(nextPreset: PeriodPreset) {
     setPreset(nextPreset);
-    setVisibleCount(INITIAL_HISTORY_LIMIT);
     const resolved = resolvePeriodPreset(nextPreset);
     if (resolved) {
       setFrom(resolved.from);
@@ -282,7 +227,6 @@ export function ReportsView({
     setPreset("semester");
     setFrom("");
     setTo("");
-    setVisibleCount(INITIAL_HISTORY_LIMIT);
   }
 
   function handleSort(field: SortField) {
@@ -371,10 +315,7 @@ export function ReportsView({
             Disciplina
             <select
               value={subjectId}
-              onChange={(e) => {
-                setSubjectId(e.target.value);
-                setVisibleCount(INITIAL_HISTORY_LIMIT);
-              }}
+              onChange={(e) => setSubjectId(e.target.value)}
             >
               <option value="">
                 Todas as disciplinas ({data.subjects.length})
@@ -452,10 +393,7 @@ export function ReportsView({
               <input
                 type="date"
                 value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
-                  setVisibleCount(INITIAL_HISTORY_LIMIT);
-                }}
+                onChange={(e) => setFrom(e.target.value)}
               />
             </label>
             <label className="field">
@@ -464,10 +402,7 @@ export function ReportsView({
                 type="date"
                 value={to}
                 min={from || undefined}
-                onChange={(e) => {
-                  setTo(e.target.value);
-                  setVisibleCount(INITIAL_HISTORY_LIMIT);
-                }}
+                onChange={(e) => setTo(e.target.value)}
               />
             </label>
           </div>
@@ -638,10 +573,7 @@ export function ReportsView({
           rows={allSubjectRows}
           threshold={data.threshold}
           selectedSubjectId={subjectId}
-          onSelectSubject={(nextId) => {
-            setSubjectId(nextId);
-            setVisibleCount(INITIAL_HISTORY_LIMIT);
-          }}
+          onSelectSubject={setSubjectId}
         />
         <AttendanceDistributionChart slices={distributionSlices} kpis={kpis} />
       </div>
@@ -876,136 +808,21 @@ export function ReportsView({
       </section>
 
       {/* Detailed Session History */}
-      <section
-        className="panel report-section"
-        aria-label="Histórico detalhado de aulas"
-      >
-        <div className="report-section-head">
-          <div>
-            <h2>Histórico de aulas</h2>
-            <p className="chart-card-sub tabular-nums">
-              {historySessions.length === 0
-                ? "Nenhuma aula corresponde aos filtros"
-                : `Exibindo ${displayedHistory.length} de ${historySessions.length} ${historySessions.length === 1 ? "aula" : "aulas"} (mais recentes primeiro)`}
-            </p>
-          </div>
-
-          <label className="history-upcoming-toggle">
-            <input
-              type="checkbox"
-              checked={includeUpcoming}
-              onChange={(e) => {
-                setIncludeUpcoming(e.target.checked);
-                setVisibleCount(INITIAL_HISTORY_LIMIT);
-              }}
-            />
-            <span>Incluir agendadas</span>
-          </label>
-        </div>
-
-        <div
-          className="chips-row"
-          role="group"
-          aria-label="Filtrar histórico por situação"
-        >
-          {historyChips.map((chip) => (
-            <button
-              key={chip.value || "all"}
-              type="button"
-              className="chip"
-              aria-pressed={historyFilter === chip.value}
-              onClick={() => {
-                setHistoryFilter(chip.value);
-                setVisibleCount(INITIAL_HISTORY_LIMIT);
-              }}
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
-
-        {historySessions.length === 0 ? (
-          <div className="history-empty">
-            <p>
-              Nenhuma aula encontrada com os filtros atuais.
-              {!includeUpcoming &&
-                " Ative 'Incluir agendadas' se quiser consultar aulas futuras."}
-            </p>
-            {(historyFilter || hasGlobalFilter) && (
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={() => {
-                  setHistoryFilter("");
-                  clearGlobalFilters();
-                }}
-              >
-                Limpar filtros
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <ul className="history-list" aria-label="Lista de aulas">
-              {displayedHistory.map((session) => {
-                const subject = subjectsMap.get(session.subjectId);
-                const badge = sessionStatusBadge(session);
-
-                return (
-                  <li
-                    key={session.id}
-                    className="history-item"
-                    style={{
-                      borderLeftColor: subject?.color ?? "var(--primary)",
-                    }}
-                  >
-                    <div className="history-item-main">
-                      <span className="history-item-subject">
-                        {subject?.name ?? "Disciplina"}
-                      </span>
-                      <span className="history-item-meta tabular-nums">
-                        {formatShortDate(session.date)} · {session.start}–
-                        {session.end} · {session.hours}h
-                        {session.room ? ` · ${session.room}` : ""}
-                      </span>
-                    </div>
-                    <span className={badge.className}>{badge.label}</span>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {historySessions.length > INITIAL_HISTORY_LIMIT && (
-              <div className="history-footer">
-                {visibleCount < historySessions.length ? (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() =>
-                      setVisibleCount((prev) => prev + HISTORY_STEP)
-                    }
-                  >
-                    Mostrar mais (
-                    {Math.min(
-                      HISTORY_STEP,
-                      historySessions.length - visibleCount,
-                    )}
-                    )
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-ghost btn-sm"
-                    onClick={() => setVisibleCount(INITIAL_HISTORY_LIMIT)}
-                  >
-                    Mostrar menos
-                  </button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </section>
+      <ReportsHistory
+        baseSessions={historyBaseSessions}
+        filteredSessions={historySessions}
+        subjectsMap={subjectsMap}
+        historyFilter={historyFilter}
+        onHistoryFilterChange={setHistoryFilter}
+        includeUpcoming={includeUpcoming}
+        onIncludeUpcomingChange={setIncludeUpcoming}
+        hasGlobalFilter={hasGlobalFilter}
+        onClearAllFilters={() => {
+          setHistoryFilter("");
+          clearGlobalFilters();
+        }}
+        onOpenAgenda={onOpenAgenda}
+      />
     </div>
   );
 }
