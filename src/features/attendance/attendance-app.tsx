@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BrandLogo } from "./brand-logo";
 import { ended, metrics, reconcile, type Subject } from "./domain";
@@ -9,6 +10,20 @@ import { SessionList } from "./session-list";
 import { SubjectForm } from "./subject-form";
 import { useWorkspace } from "./use-workspace";
 import "./attendance.css";
+
+const AttendanceCalendar = dynamic(
+  () => import("./attendance-calendar").then((mod) => mod.AttendanceCalendar),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="skeleton skeleton-calendar"
+        aria-busy="true"
+        aria-label="Carregando calendário"
+      />
+    ),
+  },
+);
 
 const navigation = [
   { name: "Painel", short: "Painel" },
@@ -46,8 +61,8 @@ export function AttendanceApp() {
   const [toast, setToast] = useState("");
   const [agendaPreset, setAgendaPreset] = useState<{
     subjectId: string;
-    kind: string;
-  }>({ subjectId: "", kind: "" });
+    onlyPending: boolean;
+  }>({ subjectId: "", onlyPending: false });
 
   useEffect(() => {
     if (!toast) return;
@@ -98,15 +113,18 @@ export function AttendanceApp() {
   function navigateTo(nextPage: PageName) {
     setPage(nextPage);
     if (nextPage !== "Agenda") {
-      setAgendaPreset({ subjectId: "", kind: "" });
+      setAgendaPreset({ subjectId: "", onlyPending: false });
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  function openAgendaFiltered(preset: { subjectId?: string; kind?: string }) {
+  function openAgendaFiltered(preset: {
+    subjectId?: string;
+    onlyPending?: boolean;
+  }) {
     setAgendaPreset({
       subjectId: preset.subjectId ?? "",
-      kind: preset.kind ?? "",
+      onlyPending: preset.onlyPending ?? false,
     });
     setPage("Agenda");
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -169,7 +187,7 @@ export function AttendanceApp() {
         ? `Semestre ${data.semester.name}`
         : "Visão geral da sua frequência"
       : page === "Agenda"
-        ? "Marque sua presença em um toque após cada aula"
+        ? "Visualize suas aulas no calendário e clique em qualquer bloco para registrar presença"
         : page === "Relatórios"
           ? "Consolidado por disciplina e período com exportação CSV"
           : "Defina o período letivo e os critérios de alerta";
@@ -281,14 +299,16 @@ export function AttendanceApp() {
       </aside>
 
       {/* Main Content */}
-      <main className="content stack">
+      <main
+        className={`content stack ${page === "Agenda" ? "content--wide" : ""}`}
+      >
         <header className="page-header">
           <div className="page-header-copy">
             <h1>{page}</h1>
             <p className="page-subtitle">{pageSubtitle}</p>
           </div>
 
-          {page === "Painel" && mode !== "loading" && (
+          {(page === "Painel" || page === "Agenda") && mode !== "loading" && (
             <div className="page-header-actions">
               <button
                 type="button"
@@ -373,7 +393,7 @@ export function AttendanceApp() {
                     <button
                       type="button"
                       className="btn-secondary btn-sm"
-                      onClick={() => openAgendaFiltered({ kind: "pending" })}
+                      onClick={() => openAgendaFiltered({ onlyPending: true })}
                     >
                       Registrar agora
                     </button>
@@ -562,15 +582,21 @@ export function AttendanceApp() {
               </div>
             )}
 
-            {(page === "Agenda" || page === "Relatórios") && (
+            {page === "Agenda" && (
+              <AttendanceCalendar
+                data={data}
+                save={save}
+                initialSubjectId={agendaPreset.subjectId}
+                initialOnlyPending={agendaPreset.onlyPending}
+                onEditSubject={(subject) => setEditing(subject)}
+                onNavigateToSettings={() => navigateTo("Configurações")}
+                onNavigateToDashboard={() => navigateTo("Painel")}
+              />
+            )}
+
+            {page === "Relatórios" && (
               <SessionList
                 data={data}
-                report={page === "Relatórios"}
-                save={save}
-                initialSubjectId={
-                  page === "Agenda" ? agendaPreset.subjectId : ""
-                }
-                initialKind={page === "Agenda" ? agendaPreset.kind : ""}
                 onNavigateToSettings={() => navigateTo("Configurações")}
                 onNavigateToDashboard={() => navigateTo("Painel")}
               />

@@ -1,14 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ended,
-  labels,
-  localDate,
-  type Data,
-  type Session,
-  type Status,
-} from "./domain";
+import { useMemo, useState } from "react";
+import { ended, labels, localDate, type Data, type Session } from "./domain";
 
 const statusChips: { value: string; label: string }[] = [
   { value: "", label: "Todas" },
@@ -16,16 +9,6 @@ const statusChips: { value: string; label: string }[] = [
   { value: "PRESENT", label: "Presença" },
   { value: "ABSENT", label: "Falta" },
   { value: "CERTIFICATE", label: "Atestado" },
-];
-
-const segmentedOptions: {
-  status: Status;
-  label: string;
-  variant: "present" | "absent" | "certificate";
-}[] = [
-  { status: "PRESENT", label: "Presente", variant: "present" },
-  { status: "ABSENT", label: "Falta", variant: "absent" },
-  { status: "CERTIFICATE", label: "Atestado", variant: "certificate" },
 ];
 
 const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -87,18 +70,10 @@ function statusBadgeInfo(session: Session) {
 
 export function SessionList({
   data,
-  report,
-  save,
-  initialSubjectId = "",
-  initialKind = "",
   onNavigateToSettings,
   onNavigateToDashboard,
 }: {
   data: Data;
-  report: boolean;
-  save: (next: Data) => Promise<void>;
-  initialSubjectId?: string;
-  initialKind?: string;
   onNavigateToSettings?: () => void;
   onNavigateToDashboard?: () => void;
 }) {
@@ -106,21 +81,11 @@ export function SessionList({
     () => new Map(data.subjects.map((subject) => [subject.id, subject])),
     [data.subjects],
   );
-  const [filter, setFilter] = useState(initialSubjectId);
-  const [kind, setKind] = useState(initialKind);
+  const [filter, setFilter] = useState("");
+  const [kind, setKind] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [datesOpen, setDatesOpen] = useState(false);
-
-  const groupRefs = useRef<Map<string, HTMLElement>>(new Map());
-
-  useEffect(() => {
-    setFilter(initialSubjectId);
-  }, [initialSubjectId]);
-
-  useEffect(() => {
-    setKind(initialKind);
-  }, [initialKind]);
 
   const today = localDate();
   const yesterdayDate = new Date();
@@ -161,7 +126,6 @@ export function SessionList({
   }, [sessions]);
 
   const reportSummary = useMemo(() => {
-    if (!report) return null;
     let countedHours = 0;
     let absentHours = 0;
     let presentCount = 0;
@@ -194,7 +158,7 @@ export function SessionList({
       certCount,
       frequency,
     };
-  }, [report, sessions, subjects]);
+  }, [sessions, subjects]);
 
   const activeFiltersCount =
     (filter ? 1 : 0) + (kind ? 1 : 0) + (from ? 1 : 0) + (to ? 1 : 0);
@@ -205,35 +169,6 @@ export function SessionList({
     setKind("");
     setFrom("");
     setTo("");
-  }
-
-  function jumpToToday() {
-    const targetDate =
-      grouped.find(([date]) => date >= today)?.[0] ??
-      grouped[grouped.length - 1]?.[0];
-    if (!targetDate) return;
-    const node = groupRefs.current.get(targetDate);
-    node?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function mark(session: Session, status?: Status) {
-    if (session.cancelled || !ended(session)) return;
-    const nextStatus = session.status === status ? undefined : status;
-    if (session.status === nextStatus) return;
-    void save({
-      ...data,
-      sessions: data.sessions.map((item) =>
-        item.id === session.id
-          ? {
-              ...item,
-              status: nextStatus,
-              history: item.status
-                ? [...(item.history ?? []), item.status]
-                : item.history,
-            }
-          : item,
-      ),
-    });
   }
 
   function exportCsv() {
@@ -275,46 +210,47 @@ export function SessionList({
 
   return (
     <div className="stack">
-      {report && reportSummary && (
-        <section className="kpi-grid" aria-label="Resumo do período filtrado">
-          <div className="kpi-card">
-            <span className="kpi-label">Frequência no período</span>
-            <strong className="kpi-value">
-              {reportSummary.frequency === null
-                ? "—"
-                : `${Math.round(reportSummary.frequency)}%`}
-            </strong>
-            <span className="kpi-sub tabular-nums">
-              {reportSummary.countedHours}h contabilizadas
-            </span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">Presenças</span>
-            <strong className="kpi-value kpi-value--success">
-              {reportSummary.presentCount}
-            </strong>
-            <span className="kpi-sub">aulas confirmadas</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">Faltas</span>
-            <strong
-              className={`kpi-value ${reportSummary.absentCount > 0 ? "kpi-value--danger" : ""}`}
-            >
-              {reportSummary.absentCount}
-            </strong>
-            <span className="kpi-sub tabular-nums">
-              {reportSummary.absentHours}h descontadas
-            </span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">Atestados</span>
-            <strong className="kpi-value">{reportSummary.certCount}</strong>
-            <span className="kpi-sub">registros justificados</span>
-          </div>
-        </section>
-      )}
+      <section className="kpi-grid" aria-label="Resumo do período filtrado">
+        <div className="kpi-card">
+          <span className="kpi-label">Frequência no período</span>
+          <strong className="kpi-value">
+            {reportSummary.frequency === null
+              ? "—"
+              : `${Math.round(reportSummary.frequency)}%`}
+          </strong>
+          <span className="kpi-sub tabular-nums">
+            {reportSummary.countedHours}h contabilizadas
+          </span>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">Presenças</span>
+          <strong className="kpi-value kpi-value--success">
+            {reportSummary.presentCount}
+          </strong>
+          <span className="kpi-sub">aulas confirmadas</span>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">Faltas</span>
+          <strong
+            className={`kpi-value ${reportSummary.absentCount > 0 ? "kpi-value--danger" : ""}`}
+          >
+            {reportSummary.absentCount}
+          </strong>
+          <span className="kpi-sub tabular-nums">
+            {reportSummary.absentHours}h descontadas
+          </span>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">Atestados</span>
+          <strong className="kpi-value">{reportSummary.certCount}</strong>
+          <span className="kpi-sub">registros justificados</span>
+        </div>
+      </section>
 
-      <section className="panel filters-panel" aria-label="Filtros de aulas">
+      <section
+        className="panel filters-panel"
+        aria-label="Filtros do relatório"
+      >
         <div className="filters-desktop-grid">
           <div className="filters-primary-row">
             <label className="field filters-subject">
@@ -390,15 +326,6 @@ export function SessionList({
             : `${sessions.length} aulas encontradas`}
         </span>
         <div className="list-toolbar-actions">
-          {!report && grouped.length > 1 && (
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={jumpToToday}
-            >
-              Ir para hoje
-            </button>
-          )}
           {activeFiltersCount > 0 && (
             <button
               type="button"
@@ -408,16 +335,14 @@ export function SessionList({
               Limpar filtros
             </button>
           )}
-          {report && (
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              disabled={sessions.length === 0}
-              onClick={exportCsv}
-            >
-              Exportar CSV
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn-primary btn-sm"
+            disabled={sessions.length === 0}
+            onClick={exportCsv}
+          >
+            Exportar CSV
+          </button>
         </div>
       </div>
 
@@ -425,11 +350,11 @@ export function SessionList({
         <div className="empty-state">
           {missingSetup && data.sessions.length === 0 ? (
             <>
-              <h2>Sua agenda ainda está vazia</h2>
+              <h2>Nenhum dado para relatório</h2>
               <p>
                 {data.subjects.length === 0
-                  ? "Cadastre suas disciplinas com os horários semanais e defina as datas do semestre para gerar as aulas."
-                  : "Defina as datas de início e término do semestre em Configurações para gerar automaticamente o calendário de aulas."}
+                  ? "Cadastre suas disciplinas com horários semanais e defina as datas do semestre para gerar os relatórios."
+                  : "Defina as datas de início e término do semestre em Configurações para gerar o histórico de aulas."}
               </p>
               <div className="empty-state-actions">
                 {data.subjects.length === 0 && onNavigateToDashboard && (
@@ -482,14 +407,7 @@ export function SessionList({
           {grouped.map(([date, daySessions]) => {
             const heading = formatDateHeading(date, today, yesterday);
             return (
-              <section
-                key={date}
-                className="date-group"
-                ref={(node) => {
-                  if (node) groupRefs.current.set(date, node);
-                  else groupRefs.current.delete(date);
-                }}
-              >
+              <section key={date} className="date-group">
                 <h3
                   className={`date-heading ${heading.isToday ? "date-heading--today" : ""}`}
                 >
@@ -506,8 +424,6 @@ export function SessionList({
                   {daySessions.map((session) => {
                     const subject = subjects.get(session.subjectId);
                     const subjectName = subject?.name ?? "Disciplina";
-                    const canMark =
-                      !report && !session.cancelled && ended(session);
                     const badge = statusBadgeInfo(session);
 
                     return (
@@ -526,31 +442,9 @@ export function SessionList({
                           </span>
                         </div>
 
-                        {canMark ? (
-                          <div
-                            className="segmented"
-                            role="group"
-                            aria-label={`Situação de ${subjectName} em ${session.date} às ${session.start}`}
-                          >
-                            {segmentedOptions.map((option) => (
-                              <button
-                                key={option.status}
-                                type="button"
-                                className={`segmented-btn segmented-btn--${option.variant}`}
-                                aria-pressed={session.status === option.status}
-                                onClick={() => mark(session, option.status)}
-                              >
-                                {option.label}
-                              </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="session-status-end">
-                            <span className={badge.className}>
-                              {badge.label}
-                            </span>
-                          </div>
-                        )}
+                        <div className="session-status-end">
+                          <span className={badge.className}>{badge.label}</span>
+                        </div>
                       </li>
                     );
                   })}
