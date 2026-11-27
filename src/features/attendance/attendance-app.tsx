@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BrandLogo } from "./brand-logo";
 import { ended, metrics, reconcile, type Subject } from "./domain";
 import { Modal } from "./modal";
+import { ReportsView } from "./reports-view";
 import { SemesterForm } from "./semester-form";
-import { SessionList } from "./session-list";
 import { SubjectForm } from "./subject-form";
 import { useWorkspace } from "./use-workspace";
 import "./attendance.css";
@@ -189,7 +189,7 @@ export function AttendanceApp() {
       : page === "Agenda"
         ? "Visualize suas aulas no calendário e clique em qualquer bloco para registrar presença"
         : page === "Relatórios"
-          ? "Consolidado por disciplina e período com exportação CSV"
+          ? "Análise visual de frequência, margem de faltas e histórico exportável"
           : "Defina o período letivo e os critérios de alerta";
 
   return (
@@ -595,8 +595,9 @@ export function AttendanceApp() {
             )}
 
             {page === "Relatórios" && (
-              <SessionList
+              <ReportsView
                 data={data}
+                onOpenAgenda={openAgendaFiltered}
                 onNavigateToSettings={() => navigateTo("Configurações")}
                 onNavigateToDashboard={() => navigateTo("Painel")}
               />
