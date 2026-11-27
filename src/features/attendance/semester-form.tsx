@@ -1,18 +1,24 @@
+"use client";
+
 import { useState } from "react";
 import { localDate, reconcile, type Data } from "./domain";
 
 export function SemesterForm({
   data,
   save,
+  onSaved,
 }: {
   data: Data;
   save: (next: Data) => Promise<void>;
+  onSaved?: () => void;
 }) {
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
   return (
     <form
-      className="panel stack"
-      onSubmit={(event) => {
+      className="form-stack form-narrow"
+      onSubmit={async (event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const semester = {
@@ -27,44 +33,87 @@ export function SemesterForm({
           return;
         }
         setMessage("");
-        void save(
-          reconcile({
-            ...data,
-            semester,
-            threshold: Number(fields.get("threshold")),
-            reminders: fields.has("reminders"),
-          }),
-        );
+        setSaving(true);
+        try {
+          await save(
+            reconcile({
+              ...data,
+              semester,
+              threshold: Number(fields.get("threshold")),
+              reminders: fields.has("reminders"),
+            }),
+          );
+          onSaved?.();
+        } finally {
+          setSaving(false);
+        }
       }}
     >
-      <h2>Semestre</h2>
-      {message && <p role="alert">{message}</p>}
-      <div className="fields">
-        <label>
-          Nome
-          <input name="name" required defaultValue={data.semester.name} />
-        </label>
-        <label>
-          Início
+      {message && (
+        <div className="alert alert-danger" role="alert">
+          <div className="alert-body">
+            <span className="alert-title">Período inválido</span>
+            <span className="alert-desc">{message}</span>
+          </div>
+        </div>
+      )}
+
+      <section className="panel form-section">
+        <div>
+          <h2>Período letivo</h2>
+          <p className="form-section-desc">
+            As datas de início e fim determinam automaticamente quais aulas
+            aparecem na sua agenda.
+          </p>
+        </div>
+
+        <label className="field">
+          Nome do semestre
           <input
-            name="start"
-            type="date"
+            name="name"
             required
-            defaultValue={data.semester.start || localDate()}
+            placeholder="Ex.: 2026.2"
+            defaultValue={data.semester.name}
           />
         </label>
-        <label>
-          Fim
+
+        <div className="form-grid-2">
+          <label className="field">
+            Data de início
+            <input
+              name="start"
+              type="date"
+              required
+              defaultValue={data.semester.start || localDate()}
+            />
+          </label>
+
+          <label className="field">
+            Data de término
+            <input
+              name="end"
+              type="date"
+              required
+              defaultValue={data.semester.end}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className="panel form-section">
+        <div>
+          <h2>Alertas e lembretes</h2>
+          <p className="form-section-desc">
+            Personalize como o PresençaAtiva sinaliza riscos e aulas pendentes.
+          </p>
+        </div>
+
+        <div className="field">
+          <label htmlFor="semester-threshold">
+            Alerta de faltas restantes (%)
+          </label>
           <input
-            name="end"
-            type="date"
-            required
-            defaultValue={data.semester.end}
-          />
-        </label>
-        <label>
-          Alerta de faltas restantes (%)
-          <input
+            id="semester-threshold"
             name="threshold"
             type="number"
             min="0"
@@ -72,18 +121,34 @@ export function SemesterForm({
             required
             defaultValue={data.threshold}
           />
+          <span className="field-hint">
+            Destaca a disciplina como &ldquo;Atenção&rdquo; quando restar esse
+            percentual ou menos do seu limite de faltas.
+          </span>
+        </div>
+
+        <label className="check-card">
+          <input
+            name="reminders"
+            type="checkbox"
+            defaultChecked={data.reminders}
+          />
+          <span className="check-card-copy">
+            <span className="check-card-title">
+              Exibir lembrete de aulas sem registro
+            </span>
+            <span className="check-card-desc">
+              Mostra um aviso no topo do Painel sempre que houver aulas
+              encerradas aguardando confirmação.
+            </span>
+          </span>
         </label>
-      </div>
-      <label className="check">
-        <input
-          name="reminders"
-          type="checkbox"
-          defaultChecked={data.reminders}
-        />{" "}
-        Exibir lembrete de aulas sem registro
-      </label>
-      <div className="actions">
-        <button className="primary">Salvar configurações</button>
+      </section>
+
+      <div className="page-header-actions">
+        <button className="btn-primary" disabled={saving}>
+          {saving ? "Salvando…" : "Salvar configurações"}
+        </button>
       </div>
     </form>
   );
